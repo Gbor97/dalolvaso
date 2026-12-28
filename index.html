@@ -58,7 +58,6 @@ button:active{transform:scale(.98)}
     </div>
     <div class="alt" style="margin-top:14px">
       <button id="camBtn" class="big">Kártya beolvasása</button>
-      <label class="btn">Fotó a kártyáról<input type="file" accept="image/*" capture="environment" id="photo" hidden></label>
       <form id="manual" autocomplete="off">
         <input id="link" placeholder="…vagy illeszd be a Spotify-linket" inputmode="url" aria-label="Spotify-link">
         <button type="submit">Mehet</button>
@@ -157,7 +156,7 @@ button:active{transform:scale(.98)}
   async function startCam() {
     showErr('');
     if (!window.isSecureContext || !navigator.mediaDevices?.getUserMedia) {
-      camMsg.textContent = 'A kamera csak https-címen működik. Addig használd a fotó vagy a link opciót.';
+      camMsg.textContent = 'A kamera csak https-címen működik. Addig illeszd be a Spotify-linket lent.';
       return;
     }
     if (!detector && !window.jsQR) {
@@ -174,7 +173,7 @@ button:active{transform:scale(.98)}
       $('camBtn').textContent = 'Kamera leállítása';
       requestAnimationFrame(tick);
     } catch (e) {
-      camMsg.textContent = 'Nem kaptam hozzáférést a kamerához. Engedélyezd a böngésző beállításaiban, vagy használd a fotó opciót.';
+      camMsg.textContent = 'Nem kaptam hozzáférést a kamerához. Engedélyezd a böngésző beállításaiban, vagy illeszd be a Spotify-linket lent.';
     }
   }
 
@@ -225,22 +224,6 @@ button:active{transform:scale(.98)}
   }
 
   $('camBtn').addEventListener('click', () => scanning ? stopCam() : startCam());
-
-  $('photo').addEventListener('change', async e => {
-    const file = e.target.files && e.target.files[0];
-    e.target.value = '';
-    if (!file) return;
-    const url = URL.createObjectURL(file);
-    const img = new Image();
-    img.onload = async () => {
-      const text = await decode(img, img.naturalWidth, img.naturalHeight);
-      URL.revokeObjectURL(url);
-      if (text) handleCode(text);
-      else showErr('Nem találtam QR-kódot a képen. Próbáld közelebbről, élesebben.');
-    };
-    img.onerror = () => { URL.revokeObjectURL(url); showErr('Ezt a képet nem tudtam megnyitni.'); };
-    img.src = url;
-  });
 
   $('manual').addEventListener('submit', e => {
     e.preventDefault();
