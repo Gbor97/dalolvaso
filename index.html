@@ -1,0 +1,359 @@
+<!DOCTYPE html>
+<html lang="hu">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#15111c">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Kártyalejátszó">
+<title>Kártyalejátszó</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;700&family=Inter:wght@400;600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark;--bg:#15111c;--panel:#221a2e;--line:#3a2f4a;--ink:#f6f1ff;--mute:#b9aecb;--acc:#ff5d73;--sup:#7a5cff}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Inter,system-ui,sans-serif;overflow-x:clip;-webkit-tap-highlight-color:transparent}
+main{max-width:560px;margin:0 auto;padding:calc(16px + env(safe-area-inset-top)) 16px calc(24px + env(safe-area-inset-bottom));display:flex;flex-direction:column;gap:18px;min-height:100%}
+h1{font:700 34px/1.05 "Space Grotesk",sans-serif;margin:0}
+header p{margin:6px 0 0;color:var(--mute)}
+button,.btn{font:600 16px/1 Inter,sans-serif;color:var(--ink);background:var(--panel);border:1px solid var(--line);border-radius:14px;min-height:48px;padding:0 18px;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:8px}
+button:focus-visible,.btn:focus-within,input:focus-visible{outline:3px solid var(--sup);outline-offset:2px}
+button:active{transform:scale(.98)}
+.big{min-height:60px;font-size:18px;width:100%;background:var(--acc);border-color:var(--acc);color:#1a0b10}
+.row{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px}
+[hidden]{display:none!important}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>Kártyalejátszó</h1>
+    <p>Olvasd be a kártya QR-kódját. A dal elindul, de a címét senki nem látja, amíg fel nem feditek.</p>
+  </header>
+
+  <style>
+  .cam{position:relative;aspect-ratio:1;border-radius:24px;overflow:hidden;background:radial-gradient(circle at 50% 40%,#2c2140,#120e18)}
+  .cam video{width:100%;height:100%;object-fit:cover;display:block}
+  .frame{position:absolute;inset:16%;border-radius:18px;box-shadow:0 0 0 999px rgba(10,7,14,.45);border:3px solid var(--acc)}
+  .cam.live .frame{animation:pulse 1.6s ease-in-out infinite}
+  @keyframes pulse{50%{border-color:var(--sup)}}
+  #camMsg{position:absolute;left:0;right:0;bottom:0;margin:0;padding:14px 16px;text-align:center;color:var(--ink);background:linear-gradient(transparent,rgba(10,7,14,.85))}
+  .alt{display:grid;gap:10px}
+  #manual{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px}
+  #manual input{font:16px Inter,sans-serif;color:var(--ink);background:var(--panel);border:1px solid var(--line);border-radius:14px;min-height:48px;padding:0 14px}
+  .err{color:#ffb3bd;margin:0}
+  </style>
+  <section id="scan">
+    <div class="cam" id="cam">
+      <video id="video" playsinline muted></video>
+      <div class="frame"></div>
+      <p id="camMsg">Nyomd meg a gombot, és tartsd a kártyát a keretbe.</p>
+    </div>
+    <div class="alt" style="margin-top:14px">
+      <button id="camBtn" class="big">Kártya beolvasása</button>
+      <label class="btn">Fotó a kártyáról<input type="file" accept="image/*" capture="environment" id="photo" hidden></label>
+      <form id="manual" autocomplete="off">
+        <input id="link" placeholder="…vagy illeszd be a Spotify-linket" inputmode="url" aria-label="Spotify-link">
+        <button type="submit">Mehet</button>
+      </form>
+      <p id="scanErr" class="err" hidden></p>
+    </div>
+  </section>
+
+  <style>
+  .stage{position:relative;border-radius:24px;padding:18px;background:linear-gradient(140deg,var(--sup),var(--acc));}
+  #pw{position:relative;height:152px;border-radius:14px;overflow:hidden;background:#000}
+  #pw iframe{display:block;border:0;width:100%;height:152px;transition:filter .3s}
+  #pw.hid iframe{filter:blur(14px) saturate(.3) brightness(.8)}
+  .shield{position:absolute;left:0;top:0;bottom:0;width:68%;display:grid;place-items:center;font:700 64px/1 "Space Grotesk",sans-serif;color:rgba(255,255,255,.9);text-shadow:0 2px 18px rgba(0,0,0,.6)}
+  #pw:not(.hid) .shield{display:none}
+  #status{margin:14px 0 0;text-align:center;font:500 18px/1.3 "Space Grotesk",sans-serif;color:#fff}
+  .bar{height:6px;border-radius:6px;background:rgba(0,0,0,.25);margin-top:10px;overflow:hidden}
+  .bar i{display:block;height:100%;width:0;background:#fff;transition:width .25s linear}
+  #hint{margin:0;color:var(--mute);font-size:15px}
+  .ctrl{display:grid;gap:10px}
+  #next{background:var(--sup);border-color:var(--sup)}
+  </style>
+  <section id="play" hidden>
+    <div class="stage">
+      <div id="pw" class="hid">
+        <div id="embed"></div>
+        <div class="shield" aria-hidden="true">?</div>
+      </div>
+      <p id="status">Betöltés…</p>
+      <div class="bar"><i id="prog"></i></div>
+    </div>
+    <div class="ctrl" style="margin-top:14px">
+      <button id="playBtn" class="big">▶ Lejátszás</button>
+      <p id="hint" hidden>Nem indult el? Koppints a homályos sáv jobb alsó sarkában a kerek lejátszás gombra.</p>
+      <div class="row">
+        <button id="restart">↺ Elölről</button>
+        <button id="reveal">Felfedés</button>
+      </div>
+      <button id="next">Következő kártya</button>
+    </div>
+  </section>
+
+  <style>
+  footer{margin-top:auto;color:var(--mute);font-size:13px;text-align:center}
+  </style>
+  <footer><span id="count">0</span> kártya ebben a körben · A zenét a Spotify játssza le; bejelentkezés nélkül 30 másodperces részlet szól.</footer>
+</main>
+
+<script src="https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.js"></script>
+<script>
+{
+  const $ = id => document.getElementById(id);
+  const video = $('video'), cam = $('cam'), camMsg = $('camMsg');
+  const canvas = document.createElement('canvas');
+  const ctx = canvas.getContext('2d', { willReadFrequently: true });
+
+  let stream = null, scanning = false, lastTick = 0, detector = null;
+  let controller = null, apiReady = null, pendingUri = null, currentUri = null;
+  let playing = false, started = false, position = 0, startTimer = null, count = 0, wakeLock = null;
+
+  if ('BarcodeDetector' in window) {
+    try { detector = new BarcodeDetector({ formats: ['qr_code'] }); } catch (e) { detector = null; }
+  }
+
+  // ---------- Spotify-link feldolgozása ----------
+  function toUri(text) {
+    const t = String(text || '').trim();
+    const m = t.match(/(?:spotify:track:|open\.spotify\.com\/(?:intl-[a-z-]+\/)?(?:embed\/)?track\/)([A-Za-z0-9]{22})/i);
+    return m ? 'spotify:track:' + m[1] : null;
+  }
+
+  function showErr(msg) {
+    const e = $('scanErr');
+    e.textContent = msg;
+    e.hidden = !msg;
+  }
+
+  function handleCode(text) {
+    const uri = toUri(text);
+    if (!uri) {
+      if (/spotify\.link|spoti\.fi/i.test(text)) {
+        showErr('Ez egy rövidített Spotify-link, amit az app nem tud feloldani. Nyisd meg egyszer, és a teljes open.spotify.com/track/… címet illeszd be.');
+      } else {
+        showErr('Ez a QR-kód nem Spotify-dalra mutat.');
+      }
+      return false;
+    }
+    showErr('');
+    stopCam();
+    if (navigator.vibrate) navigator.vibrate(60);
+    loadTrack(uri);
+    return true;
+  }
+
+  // ---------- Kamera és QR-olvasás ----------
+  async function startCam() {
+    showErr('');
+    if (!window.isSecureContext || !navigator.mediaDevices?.getUserMedia) {
+      camMsg.textContent = 'A kamera csak https-címen működik. Addig használd a fotó vagy a link opciót.';
+      return;
+    }
+    if (!detector && !window.jsQR) {
+      camMsg.textContent = 'A QR-olvasó nem töltődött be. Ellenőrizd az internetkapcsolatot.';
+      return;
+    }
+    try {
+      stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' } }, audio: false });
+      video.srcObject = stream;
+      await video.play();
+      scanning = true;
+      cam.classList.add('live');
+      camMsg.textContent = 'Tartsd a QR-kódot a keretbe…';
+      $('camBtn').textContent = 'Kamera leállítása';
+      requestAnimationFrame(tick);
+    } catch (e) {
+      camMsg.textContent = 'Nem kaptam hozzáférést a kamerához. Engedélyezd a böngésző beállításaiban, vagy használd a fotó opciót.';
+    }
+  }
+
+  function stopCam() {
+    scanning = false;
+    cam.classList.remove('live');
+    if (stream) stream.getTracks().forEach(t => t.stop());
+    stream = null;
+    video.srcObject = null;
+    $('camBtn').textContent = 'Kártya beolvasása';
+    camMsg.textContent = 'Nyomd meg a gombot, és tartsd a kártyát a keretbe.';
+  }
+
+  async function decode(source, w, h) {
+    if (detector) {
+      try {
+        const codes = await detector.detect(source);
+        if (codes.length) return codes[0].rawValue;
+        if (!window.jsQR) return null;
+      } catch (e) { /* jsQR-rel próbálkozunk tovább */ }
+    }
+    if (!window.jsQR) return null;
+    const scale = Math.min(1, 800 / Math.max(w, h));
+    canvas.width = Math.round(w * scale);
+    canvas.height = Math.round(h * scale);
+    // A díszes, pöttyös QR-kódokhoz egy enyhén elmosott, kontrasztosabb változatot is kipróbálunk.
+    const passes = ['none', 'blur(1.5px) contrast(1.6)', 'grayscale(1) contrast(2.2)'];
+    for (const f of passes) {
+      ctx.filter = f;
+      ctx.drawImage(source, 0, 0, canvas.width, canvas.height);
+      ctx.filter = 'none';
+      const img = ctx.getImageData(0, 0, canvas.width, canvas.height);
+      const res = window.jsQR(img.data, img.width, img.height, { inversionAttempts: 'attemptBoth' });
+      if (res && res.data) return res.data;
+      if (!('filter' in ctx)) break;
+    }
+    return null;
+  }
+
+  async function tick(ts) {
+    if (!scanning) return;
+    if (ts - lastTick > 150 && video.readyState >= 2 && video.videoWidth) {
+      lastTick = ts;
+      const text = await decode(video, video.videoWidth, video.videoHeight);
+      if (text && scanning && handleCode(text)) return;
+    }
+    requestAnimationFrame(tick);
+  }
+
+  $('camBtn').addEventListener('click', () => scanning ? stopCam() : startCam());
+
+  $('photo').addEventListener('change', async e => {
+    const file = e.target.files && e.target.files[0];
+    e.target.value = '';
+    if (!file) return;
+    const url = URL.createObjectURL(file);
+    const img = new Image();
+    img.onload = async () => {
+      const text = await decode(img, img.naturalWidth, img.naturalHeight);
+      URL.revokeObjectURL(url);
+      if (text) handleCode(text);
+      else showErr('Nem találtam QR-kódot a képen. Próbáld közelebbről, élesebben.');
+    };
+    img.onerror = () => { URL.revokeObjectURL(url); showErr('Ezt a képet nem tudtam megnyitni.'); };
+    img.src = url;
+  });
+
+  $('manual').addEventListener('submit', e => {
+    e.preventDefault();
+    const v = $('link').value;
+    if (handleCode(v)) $('link').value = '';
+  });
+
+  // ---------- Spotify lejátszó ----------
+  apiReady = new Promise(resolve => {
+    window.onSpotifyIframeApiReady = IFrameAPI => resolve(IFrameAPI);
+  });
+
+  function fmt(ms) {
+    const s = Math.max(0, Math.round(ms / 1000));
+    return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0');
+  }
+
+  function setStatus(t) { $('status').textContent = t; }
+
+  function onUpdate(e) {
+    const d = e.data || {};
+    position = d.position || 0;
+    const wasPlaying = playing;
+    playing = !d.isPaused && !d.isBuffering;
+    if (playing && position > 0 && !started) {
+      started = true;
+      clearTimeout(startTimer);
+      $('hint').hidden = true;
+    }
+    if (d.duration) {
+      $('prog').style.width = Math.min(100, position / d.duration * 100) + '%';
+      setStatus((d.isBuffering ? 'Töltés… ' : playing ? 'Szól… ' : 'Szünet · ') + fmt(position) + ' / ' + fmt(d.duration));
+    }
+    if (wasPlaying !== playing) $('playBtn').textContent = playing ? '⏸ Szünet' : '▶ Lejátszás';
+    if (d.duration && position >= d.duration - 300 && d.isPaused) {
+      setStatus('Vége a részletnek. Hova kerül az idővonalon?');
+    }
+  }
+
+  async function loadTrack(uri) {
+    $('scan').hidden = true;
+    $('play').hidden = false;
+    $('pw').classList.add('hid');
+    $('hint').hidden = true;
+    $('prog').style.width = '0';
+    $('playBtn').textContent = '▶ Lejátszás';
+    playing = false; started = false; position = 0;
+    setStatus('Betöltés…');
+    count++;
+    $('count').textContent = count;
+    keepAwake();
+
+    const api = await apiReady;
+    if (!controller) {
+      const first = !pendingUri;
+      pendingUri = uri;
+      if (!first) return;
+      api.createController($('embed'), { uri, width: '100%', height: 152 }, c => {
+        controller = c;
+        currentUri = uri;
+        c.addListener('ready', () => setStatus('Kész! Nyomd meg a lejátszást.'));
+        c.addListener('playback_update', onUpdate);
+        if (pendingUri !== uri) { currentUri = pendingUri; c.loadUri(pendingUri); }
+      });
+    } else if (uri === currentUri) {
+      setStatus('Kész! Nyomd meg a lejátszást.');
+    } else {
+      currentUri = uri;
+      controller.loadUri(uri);
+      setStatus('Kész! Nyomd meg a lejátszást.');
+    }
+  }
+
+  $('playBtn').addEventListener('click', () => {
+    if (!controller) return;
+    if (playing) { controller.pause(); return; }
+    if (started && position > 0) controller.resume();
+    else controller.play();
+    clearTimeout(startTimer);
+    startTimer = setTimeout(() => { if (!started) $('hint').hidden = false; }, 2000);
+  });
+
+  $('restart').addEventListener('click', () => {
+    if (!controller) return;
+    controller.restart();
+  });
+
+  $('reveal').addEventListener('click', () => {
+    const pw = $('pw');
+    pw.classList.toggle('hid');
+    $('reveal').textContent = pw.classList.contains('hid') ? 'Felfedés' : 'Elrejtés';
+  });
+
+  $('next').addEventListener('click', () => {
+    if (controller && playing) controller.pause();
+    $('reveal').textContent = 'Felfedés';
+    $('pw').classList.add('hid');
+    $('play').hidden = true;
+    $('scan').hidden = false;
+    startCam();
+  });
+
+  // ---------- Képernyő ébren tartása játék közben ----------
+  async function keepAwake() {
+    try {
+      if ('wakeLock' in navigator && !wakeLock) {
+        wakeLock = await navigator.wakeLock.request('screen');
+        wakeLock.addEventListener('release', () => { wakeLock = null; });
+      }
+    } catch (e) { wakeLock = null; }
+  }
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible' && !$('play').hidden) keepAwake();
+  });
+}
+</script>
+<script src="https://open.spotify.com/embed/iframe-api/v1" async></script>
+</body>
+</html>
